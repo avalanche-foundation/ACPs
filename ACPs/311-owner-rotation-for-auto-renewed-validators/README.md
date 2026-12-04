@@ -1,4 +1,4 @@
-| ACP | XXX |
+| ACP | 311 |
 | :--- | :--- |
 | **Title** | Owner Rotation for Auto-Renewed Validators |
 | **Author(s)** | Meriç Kalkan ([@xBrokkr](https://github.com/xBrokkr)) |
