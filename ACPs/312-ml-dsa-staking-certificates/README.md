@@ -1,4 +1,4 @@
-| ACP | TBD |
+| ACP | 312 |
 | :--- | :--- |
 | **Title** | ML-DSA Staking Certificates |
 | **Author(s)** | Stephen Buttolph ([@StephenButtolph](https://github.com/StephenButtolph)) |
