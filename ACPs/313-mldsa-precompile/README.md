@@ -1,4 +1,4 @@
-| ACP | XXX |
+| ACP | 313 |
 | :-- | :-- |
 | **Title** | Precompile for ML-DSA (FIPS 204) Signature Verification |
 | **Author(s)** | Arran Schlosberg ([@ARR4N](https://github.com/ARR4N)) |
@@ -134,7 +134,7 @@ The message is absorbed by SHAKE256, so its cost is linear in its length. `GAS_P
 
 (1) and (2) preserve generality of the verification process, while (3) and (4) address common pitfalls in usage (non-existent precompile and unset public key, respectively). EIP-8051 excludes ML-DSA-44 due to concerns over advances in cryptanalysis, but this ACP allows users to decide on the tradeoff between payload size and NIST security category.
 
-The input format of this ACP differs from EIP-8051’s as it is specifically crafted to allow for minimal ERC-1271 verifier contracts (see ACP-YYY).
+The input format of this ACP differs from EIP-8051’s as it is specifically crafted to allow for minimal ERC-1271 verifier contracts (see [ACP-314](../314-mldsa-erc1271-verifier/README.md)).
 
 ## Backwards Compatibility
 
