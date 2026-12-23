@@ -1,4 +1,4 @@
-| ACP | YYY |
+| ACP | 314 |
 | :-- | :-- |
 | **Title** | Minimal ERC-1271 Verifier Contract for an ML-DSA Public Key |
 | **Author(s)** | Arran Schlosberg ([@ARR4N](https://github.com/ARR4N)) |
@@ -7,7 +7,7 @@
 
 ## Abstract
 
-This proposal standardises the exact bytecode of a minimal [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract, otherwise known as a [Quill Verifier](https://quill.avalanche.com), that verifies signatures by a single ML-DSA public key using the precompile of ACP-XXX. The public key and an ML-DSA context string are embedded in the contract’s code, so the contract’s address is a signer that composes with anything that accepts ERC-1271 signatures, such as a Safe, without the public key ever appearing in a verification transaction. Standardising the bytecode, in the style of [ERC-1167](https://eips.ethereum.org/EIPS/eip-1167), allows anyone to recognise a conforming verifier and, when deployed with `CREATE2`, to confirm off-chain that an address commits to a given public key and context.
+This proposal standardises the exact bytecode of a minimal [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract, otherwise known as a [Quill Verifier](https://quill.avalanche.com), that verifies signatures by a single ML-DSA public key using the precompile of [ACP-313](../313-mldsa-precompile/README.md). The public key and an ML-DSA context string are embedded in the contract’s code, so the contract’s address is a signer that composes with anything that accepts ERC-1271 signatures, such as a Safe, without the public key ever appearing in a verification transaction. Standardising the bytecode, in the style of [ERC-1167](https://eips.ethereum.org/EIPS/eip-1167), allows anyone to recognise a conforming verifier and, when deployed with `CREATE2`, to confirm off-chain that an address commits to a given public key and context.
 
 ## Motivation
 
@@ -20,7 +20,7 @@ A contract that stores the public key in storage avoids (1) but pays to read it 
 
 Embedding the public key in immutable code fixes the public key for the lifetime of the address: adding the address as a Safe owner authorises exactly one public key, with nothing further to configure. Because the bytecode is fully determined by its parameters, it can be standardised so that wallets, explorers, and auditors can recognise and validate conforming deployments.
 
-As with ACP-XXX, the same conventions apply to a verifier for a future SLH-DSA precompile, although its bytecode will differ because SLH-DSA's much shorter public keys change the push widths and byte indices.
+As with [ACP-313](../313-mldsa-precompile/README.md), the same conventions apply to a verifier for a future SLH-DSA precompile, although its bytecode will differ because SLH-DSA's much shorter public keys change the push widths and byte indices.
 
 ## Specification
 
@@ -32,10 +32,10 @@ A verifier is determined by:
 
 | Symbol | Definition |
 | :-- | :-- |
-| `v` | The ML-DSA parameter-set selector of ACP-XXX: `44`, `65`, or `87` |
-| `pk` | The public key, of length `PK_LEN(v)` of ACP-XXX |
+| `v` | The ML-DSA parameter-set selector of [ACP-313](../313-mldsa-precompile/README.md): `44`, `65`, or `87` |
+| `pk` | The public key, of length `PK_LEN(v)` of [ACP-313](../313-mldsa-precompile/README.md) |
 | `context` | The ML-DSA context string, `0 ≤ len(context) ≤ 255` |
-| `A` | `PRECOMPILED_ADDRESS` of ACP-XXX |
+| `A` | `PRECOMPILED_ADDRESS` of [ACP-313](../313-mldsa-precompile/README.md) |
 
 From these, define:
 
@@ -44,7 +44,7 @@ From these, define:
 | `c` | `len(context)` as a 32-byte, big-endian word |
 | `prefix` | `v ‖ pk ‖ c ‖ context`, the leading fields of the precompile input |
 | `\|pref\|` | `len(prefix) = 1 + PK_LEN(v) + 32 + len(context)` |
-| `S` | `SIG_LEN(v)` of ACP-XXX, the signature length |
+| `S` | `SIG_LEN(v)` of [ACP-313](../313-mldsa-precompile/README.md), the signature length |
 | `A*` | `A` as a big-endian byte string with leading zero bytes removed |
 | `k` | `len(A*)`, `0 ≤ k ≤ 20` |
 | `PUSH_A` | `0x5f + k` followed by `A*`, i.e. `PUSHk A*`, or `PUSH0` if `k = 0` |
@@ -59,7 +59,7 @@ A call to a verifier:
 2. otherwise, calls `A` with input `prefix ‖ L ‖ D ‖ hash`, where `hash` is the first argument, `L` is the 32-byte length word of the second argument as located by its ABI offset, and `D` is the `S` bytes immediately following `L` in calldata (zero-padded past the end of calldata); and
 3. returns the ERC-1271 magic value `0x1626ba7e` (left-aligned in a 32-byte word) if that call succeeded and returned exactly the 32-byte word `0x00…01`, and 32 zero bytes otherwise.
 
-`L` (Length), `D` (signature Data), and `hash` are, respectively, `s`, `sig`, and `msg` of ACP-XXX.
+`L` (Length), `D` (signature Data), and `hash` are, respectively, `s`, `sig`, and `msg` of [ACP-313](../313-mldsa-precompile/README.md).
 
 Because the precompile rejects any length word other than `S`, a `signature` argument with `L ≠ S` is rejected, so trailing bytes can’t become a prefix of `hash`.
 
@@ -236,7 +236,7 @@ The verifier has no state, no owner, and no upgrade path, so there is nothing to
 
 ### Length check delegated to the precompile
 
-The verifier copies the ABI length word of `signature` together with its contents, so the precompile’s length check (see Lengths in the Rationale of ACP-XXX) also protects the verifier, which needs none of its own.
+The verifier copies the ABI length word of `signature` together with its contents, so the precompile’s length check (see Lengths in the Rationale of [ACP-313](../313-mldsa-precompile/README.md)) also protects the verifier, which needs none of its own.
 
 ### Non-zero value
 
@@ -252,11 +252,11 @@ The verifier verifies whatever 32-byte hash it is given and has no knowledge of 
 
 ## Backwards Compatibility
 
-This ACP standardises contract bytecode and requires no changes to the protocol. It depends on the precompile of ACP-XXX; on a chain without it, every signature is rejected.
+This ACP standardises contract bytecode and requires no changes to the protocol. It depends on the precompile of [ACP-313](../313-mldsa-precompile/README.md); on a chain without it, every signature is rejected.
 
 Safe v1.5.0 calls `isValidSignature(bytes32,bytes)` and is supported. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)` (selector `0x20c13b0b`), which is not supported but SHOULD be standardised if required.
 
-A verifier costs more gas than most ERC-1271 signers, at least the precompile’s `BASE_GAS(v)` of ACP-XXX. A caller that caps the gas forwarded to `isValidSignature` below this cost rejects every signature.
+A verifier costs more gas than most ERC-1271 signers, at least the precompile’s `BASE_GAS(v)` of [ACP-313](../313-mldsa-precompile/README.md). A caller that caps the gas forwarded to `isValidSignature` below this cost rejects every signature.
 
 ## Reference Implementation
 
