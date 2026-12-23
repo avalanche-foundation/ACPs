@@ -290,11 +290,6 @@ The Lean proof covers the bytecode, not the SpecOps source, and assumes the temp
 
 EVMYulLean has no ML-DSA precompile, so the proof applies a minimal patch, with every change marked `QUILL-PROOF FORK`. Beyond adding the precompile, the patch changes no EVM semantics.
 
-## Open Questions
-
-1. `PRECOMPILED_ADDRESS` is not yet fixed. If it has leading zero bytes then `k < 20`, which the Lean proof does not yet cover.
-2. Should a specific context string be RECOMMENDED, so that verifiers for the same key are interchangeable?
-
 ## Acknowledgements
 
 Thanks to [@Polypup](https://github.com/Polypup) and [@Eras256](https://github.com/Eras256) for their contributions to testing.
