@@ -175,9 +175,13 @@ If the `FeeManagerPrecompile` is enabled when ACP-224 activates, its stored `Fee
 | `staticPricing` | `true` if `gasLimit * ceil(10 / targetBlockRate)` does not exceed the prior `targetGas` |
 | `minGasPrice` | `minBaseFee`, clamped to between 1 and $2^{64} - 1$ |
 
-ACP-194 sets the block gas limit to $20 \cdot T$, so deriving `targetGas` from `gasLimit` preserves the block gas limit of any chain between 20,000,000 and 250,000,000. Chains outside this range move to the nearest bound. This does not preserve throughput: a chain can sustain at most $2 \cdot T$ gas/second, which is `gasLimit / 10` within this range. Chains that need more must raise `targetGas` after activation.
+Under ACP-194, the block gas limit is always $20 \cdot T$. Dividing the old `gasLimit` by 20 therefore keeps a chain's block gas limit the same, as long as it is between 20,000,000 and 250,000,000. Chains below or above that range move to the nearest limit.
+
+Throughput may still change. After activation, a chain can sustain at most $2 \cdot T$ gas/second, or a tenth of its block gas limit. Chains that previously ran faster than this can raise `targetGas` after activation.
 
 Some chains set a `targetGas` that they cannot exceed in order to keep the base fee at `minBaseFee`. The prior `targetGas` applies to a 10s window, which contains at most `ceil(10 / targetBlockRate)` blocks at the target block rate. Enabling `staticPricing` for these chains preserves this behavior.
+
+At activation, the gas price starts from the base fee of the last block before activation, or `minGasPrice` if that is higher. If `staticPricing` is `true`, it starts at `minGasPrice`.
 
 #### Initial Gas Price Configuration
 
@@ -243,6 +247,8 @@ Similarly, when $K$ is updated from $K_0$ to $K_1$, $x$ must also be updated fro
 $$x_1 = x_0 \cdot \frac{K_1}{K_0}$$
 
 This makes it such that the current gas price stays the same when $K$ is changed. Changes to $K$ only impact how quickly or slowly the gas price can change going forward based on usage.
+
+When `staticPricing` is set to `true`, $x$ is reset so that the gas price is `minGasPrice`. When it is set to `false`, the gas price starts from the prior fixed price, or the new `minGasPrice` if that is higher, and then adjusts dynamically.
 
 ## Backwards Compatibility
 
