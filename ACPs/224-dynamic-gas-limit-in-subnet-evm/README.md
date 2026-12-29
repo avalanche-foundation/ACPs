@@ -82,7 +82,7 @@ As a result parameters will be set as follows:
 | :--- | :--- | :--- | :--- |
 | $T$ | target gas consumed per second | 1,000,000 | :white_check_mark: |
 | $R$ | gas capacity added per second | 2*T | :x:
-| $C$ | maximum gas capacity | 20*T, as defined by ACP-194 | :x:
+| $C$ | maximum gas capacity | 20*T | :x:
 | $P$ | minimum target gas consumption per second | 1,000,000 | :x:
 | $T_{max}$ | maximum target gas consumption per second | 12,500,000 | :x:
 | $D$ | target gas consumption rate update constant | 2^25 | :x:
