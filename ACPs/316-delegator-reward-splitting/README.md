@@ -1,4 +1,4 @@
-| ACP | TBD |
+| ACP | 316 |
 | :--- | :--- |
 | **Title** | Delegator Reward Splitting |
 | **Author(s)** | Gergely Lovas ([@gergelylovas](https://github.com/gergelylovas)) |
