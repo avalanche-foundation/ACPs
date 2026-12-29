@@ -172,14 +172,14 @@ If the `FeeManagerPrecompile` is enabled when ACP-224 activates, its stored `Fee
 | `GasPriceConfig` | Value |
 | :--- | :--- |
 | `targetGas` | `gasLimit / 20`, rounded down and clamped to between 1,000,000 and 12,500,000 |
-| `staticPricing` | `true` if `gasLimit * ceil(10 / targetBlockRate)` does not exceed the prior `targetGas` |
+| `staticPricing` | `true` if `gasLimit * ceil(10,000 / minBlockDelay)` does not exceed the prior `targetGas` |
 | `minGasPrice` | `minBaseFee`, clamped to between 1 and $2^{64} - 1$ |
 
 Under ACP-194, the block gas limit is always $20 \cdot T$. Dividing the old `gasLimit` by 20 therefore keeps a chain's block gas limit the same, as long as it is between 20,000,000 and 250,000,000. Chains below or above that range move to the nearest limit.
 
 Throughput may still change. After activation, a chain can sustain at most $2 \cdot T$ gas/second, or a tenth of its block gas limit. Chains that previously ran faster than this can raise `targetGas` after activation.
 
-Some chains set a `targetGas` that they cannot exceed in order to keep the base fee at `minBaseFee`. The prior `targetGas` applies to a 10s window, which contains at most `ceil(10 / targetBlockRate)` blocks at the target block rate. Enabling `staticPricing` for these chains preserves this behavior.
+Some chains set a `targetGas` that they cannot exceed in order to keep the base fee at `minBaseFee`. The prior `targetGas` applies to a 10s window, which contains at most `ceil(10,000 / minBlockDelay)` blocks, where `minBlockDelay` is the chain's [ACP-226](../226-dynamic-minimum-block-times/README.md) minimum block delay in milliseconds, as of the last block before activation. `targetBlockRate` is not used because it no longer limits block production. Enabling `staticPricing` for these chains preserves this behavior.
 
 At activation, the gas price starts from the base fee of the last block before activation, or `minGasPrice` if that is higher. If `staticPricing` is `true`, it starts at `minGasPrice`.
 
