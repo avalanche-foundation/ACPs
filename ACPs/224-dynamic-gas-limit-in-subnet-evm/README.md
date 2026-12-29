@@ -1,21 +1,21 @@
 | ACP | 224 |
 | :--- | :--- |
-| **Title** | Introduce ACP-176-Based Dynamic Gas Limits and Fee Manager Precompile in Subnet-EVM  |
+| **Title** | Introduce ACP-176-Based Dynamic Gas Limits and Gas Price Manager Precompile for EVM L1s |
 | **Author(s)** | Ceyhun Onur ([@ceyonur](https://github.com/ceyonur)), Michael Kaplan ([@michaelkaplan13](https://github.com/michaelkaplan13)) |
 | **Status** | Implementable ([Discussion](https://github.com/avalanche-foundation/ACPs/discussions/230)) |
 | **Track** | Standards |
 
 ## Abstract
 
-Proposes implementing [ACP-176](https://github.com/avalanche-foundation/ACPs/blob/aa3bea24431b2fdf1c79f35a3fd7cc57eeb33108/ACPs/176-dynamic-evm-gas-limit-and-price-discovery-updates/README.md) in Subnet-EVM, along with the addition of a new optional `ACP224FeeManagerPrecompile` that can be used to configure fee parameters on-chain dynamically after activation, in the same way that the existing `FeeManagerPrecompile` can be used today prior to ACP-176.
+Proposes implementing [ACP-176](https://github.com/avalanche-foundation/ACPs/blob/aa3bea24431b2fdf1c79f35a3fd7cc57eeb33108/ACPs/176-dynamic-evm-gas-limit-and-price-discovery-updates/README.md) on EVM L1s, and replacing the optional `FeeManagerPrecompile` with a `GasPriceManagerPrecompile` at the same address. Chains can use the new precompile to configure fee parameters on-chain dynamically after activation, in the same way that they can use the `FeeManagerPrecompile` prior to ACP-176. Existing fee configurations are migrated automatically.
 
 ## Motivation
 
-ACP-176 updated the EVM dynamic fee mechanism to more accurately achieve the target gas consumption on-chain. It also added a mechanism for the target gas consumption rate to be dynamically updated. Until now, ACP-176 was only added to Coreth (C-Chain), primarily because most L1s prefer to control their fees and gas targets through the `FeeManagerPrecompile` and `FeeConfig` in genesis chain configuration, and the existing `FeeManagerPrecompile` is not compatible with the ACP-176 fee mechanism.
+ACP-176 updated the EVM dynamic fee mechanism to more accurately achieve the target gas consumption on-chain. It also added a mechanism for the target gas consumption rate to be dynamically updated. Until now, ACP-176 was only added to the C-Chain, primarily because most L1s prefer to control their fees and gas targets through the `FeeManagerPrecompile` and `FeeConfig` in genesis chain configuration, and the existing `FeeManagerPrecompile` is not compatible with the ACP-176 fee mechanism.
 
-[ACP-194](../194-continuous-execution/README.md) (Continuous Execution) depends on having a gas target and capacity mechanism aligned with ACP-176. Specifically, there must be a known gas capacity added per second, and maximum gas capacity. The existing windower fee mechanism employed by Subnet-EVM does not provide these properties because it does not have a fixed capacity rate, making it difficult to calculate worst-case bounds for gas prices. As such, adding ACP-176 into Subnet-EVM is a functional requirement for L1s to be able to use Continuous Execution in the future. Adding ACP-176 fee dynamics to Subnet-EVM also has the added benefit of aligning with Coreth such that only a single mechanism needs to be maintained on a go-forwards basis.
+[ACP-194](../194-continuous-execution/README.md) (Continuous Execution) depends on having a gas target and capacity mechanism aligned with ACP-176. Specifically, there must be a known gas capacity added per second, and maximum gas capacity. The existing windower fee mechanism employed by EVM L1s does not provide these properties because it does not have a fixed capacity rate, making it difficult to calculate worst-case bounds for gas prices. As such, adding ACP-176 to EVM L1s is a functional requirement for them to be able to use Continuous Execution in the future. Adding ACP-176 fee dynamics to EVM L1s also has the added benefit of aligning with the C-Chain such that only a single mechanism needs to be maintained on a go-forwards basis.
 
-While both ACP-176 and ACP-194 will be required upgrades for L1s, this ACP aims to provide similar controls for chains with a new precompile. A new dynamic fee configuration and fee manager precompile that maps well into the ACP-176 mechanism will be added, optionally allowing admins to adjust fee parameters dynamically.
+While both ACP-176 and ACP-194 will be required upgrades for L1s, this ACP aims to provide similar controls for chains with a new precompile. A new dynamic fee configuration and gas price manager precompile that maps well into the ACP-176 mechanism will replace the existing ones, optionally allowing admins to adjust fee parameters dynamically.
 
 ## Specification
 
@@ -27,16 +27,16 @@ This ACP uses the same parameters as in the [ACP-176 specification](https://gith
 | :--- | :--- | :--- |
 | $T$ | target gas consumed per second | dynamic |
 | $R$ | gas capacity added per second | 2*T |
-| $C$ | maximum gas capacity | 10*T |
+| $C$ | maximum gas capacity | 20*T |
 | $P$ | minimum target gas consumption per second | 1,000,000 |
 | $D$ | target gas consumption rate update constant | 2^25 |
 | $Q$ | target gas consumption rate update factor change limit | 2^15 |
-| $M$ | minimum gas price | 1 Wei (10^-18 AVAX) |
+| $M$ | minimum gas price | dynamic, at least 1 Wei (10^-18 AVAX) |
 | $K$ | gas price update constant ($KMult * T$) | 87*T |
 
-### Prior Subnet-EVM Fee Configuration Parameters
+### Prior Fee Configuration Parameters
 
-Prior to this ACP, the Subnet-EVM fee configuration and fee manager precompile used the following parameters to control the fee mechanism:
+Prior to this ACP, the fee configuration and fee manager precompile of EVM L1s used the following parameters to control the fee mechanism:
 
 **GasLimit**:
   Sets the max amount of gas consumed per block.
@@ -64,17 +64,17 @@ Prior to this ACP, the Subnet-EVM fee configuration and fee manager precompile u
   Note: if the `BlockGasCostStep` is set to a very large number, it effectively requires block production to go no faster than the `TargetBlockRate`.
   Ex: if a block is produced two seconds faster than the target block rate, the block gas cost will increase by `2 * BlockGasCostStep`.
 
-### ACP-176 Parameters in Subnet-EVM
+### ACP-176 Parameters on EVM L1s
 
-ACP-176 will make `GasLimit` and `BaseFeeChangeDenominator` configurations obsolete in Subnet-EVM.
+ACP-176 will make `GasLimit` and `BaseFeeChangeDenominator` configurations obsolete.
 
 `TargetBlockRate`, `MinBlockGasCost`, `MaxBlockGasCost`, and `BlockGasCostStep` will be also removed by [ACP-226](https://github.com/avalanche-foundation/ACPs/tree/ce51dfab/ACPs/226-dynamic-minimum-block-times).
 
-`MinGasPrice` is equivalent to `M` in ACP-176 and will be used to set the minimum gas price for ACP-176. This is similar to `MinBaseFee` in old Subnet-EVM fee configuration, and roughly gives the same effect. Currently the default value is `25 * 10^-9 AVAX` (25 nAVAX / 25 Gwei). This default will be changed to the minimum possible denomination of the native EVM asset (1 Wei), which is aligned with the C-Chain.
+`MinGasPrice` is equivalent to `M` in ACP-176 and will be used to set the minimum gas price for ACP-176. This is similar to `MinBaseFee` in the prior fee configuration, and roughly gives the same effect. Currently the default value is `25 * 10^-9 AVAX` (25 nAVAX / 25 Gwei). This default will be changed to the minimum possible denomination of the native EVM asset (1 Wei), which is aligned with the C-Chain.
 
-`TargetGas` is equivalent to `T` (target gas consumed per second) in ACP-176 and will be used to set the target gas consumed per second for ACP-176.
+`TargetGas` is equivalent to `T` (target gas consumed per second) in ACP-176 and will be used to set the target gas consumed per second for ACP-176. Unlike the prior `TargetGas`, it is a rate per second rather than per rolling 10s window.
 
-`TimeToDouble` will be used to control the speed of the fee adjustment. In ACP-176, the gas price update constant $K$ is defined as $K = KMult \cdot T$, where $T$ is the target gas per second and $KMult$ is a multiplier. The `TimeToDouble` parameter configures $KMult$ directly via the relationship $KMult = \frac{TimeToDouble}{ln(2)}$. The default value for `TimeToDouble` is 60 seconds, yielding $KMult = \frac{60}{ln(2)} \approx 87$, which is aligned with the C-Chain (where $K = 87 \cdot T$). At sustained maximum capacity ($2T$ gas/second), this results in the gas price doubling approximately every 60 seconds.
+The speed of the fee adjustment is not configurable. In ACP-176, the gas price update constant $K$ is defined as $K = KMult \cdot T$, where $T$ is the target gas per second and $KMult$ is a multiplier. EVM L1s use $KMult = 87$, as the C-Chain does, so the gas price doubles approximately every 60 seconds at sustained maximum capacity ($2T$ gas/second).
 
 As a result parameters will be set as follows:
 
@@ -82,266 +82,147 @@ As a result parameters will be set as follows:
 | :--- | :--- | :--- | :--- |
 | $T$ | target gas consumed per second | 1,000,000 | :white_check_mark: |
 | $R$ | gas capacity added per second | 2*T | :x:
-| $C$ | maximum gas capacity | 10*T | :x:
+| $C$ | maximum gas capacity | 20*T, as defined by ACP-194 | :x:
 | $P$ | minimum target gas consumption per second | 1,000,000 | :x:
+| $T_{max}$ | maximum target gas consumption per second | 12,500,000 | :x:
 | $D$ | target gas consumption rate update constant | 2^25 | :x:
-| $Q$ | target gas consumption rate update factor change limit | 2^15 | :x:
 | $M$ | minimum gas price | 1 Wei | :white_check_mark:
-| $K$ | gas price update constant ($KMult \cdot T$) | ~87*T | :white_check_mark: Through `TimeToDouble` (default 60s equivalent to $KMult \approx 87$)$
+| $K$ | gas price update constant ($KMult \cdot T$) | 87*T | :x:
 
-The gas capacity added per second (`R`) always being equal to `2*T` keeps it such that the gas price is capable of increase and decrease at the same rate. The values of `Q` and `D` affect the magnitude of change to `T` that each block can have, and the granularity at which the target gas consumption rate can be updated. The proposed values match the C-Chain, allowing each block to modify the current gas target by roughly $\frac{1}{1024}$ of its current value. This has provided sufficient responsiveness and granularity as is, removing the need to make `D` and `Q` dynamic or configurable. Similarly, 1,000,000 gas/second should be a low enough minimum target gas consumption for any EVM L1. The target gas for a given L1 will be able to be increased from this value dynamically and has no maximum.
+The gas capacity added per second (`R`) always being equal to `2*T` keeps it such that the gas price is capable of increase and decrease at the same rate. The value of `D` affects the granularity at which the target gas consumption rate can be updated, and matches the C-Chain. `Q` only limits validator votes on the gas target, so it does not apply to L1s.
+
+1,000,000 gas/second should be a low enough minimum target gas consumption for any EVM L1. The maximum of 12,500,000 gas/second limits the maximum gas capacity to 250,000,000. This leaves room for simple transfers: nodes require a minimum gas limit per byte of transaction size, which increases with the maximum gas capacity. A typical 119 byte transfer with a 21,000 gas limit would be rejected above approximately 277,600,000.
 
 #### Max Capacity Factor (C) Design Rationale
 
-The maximum gas capacity (`C`) is intentionally not configurable for L1s. [ACP-194 (Continuous Execution)](../194-continuous-execution/README.md#block-size) defines the max gas capacity (i.e., max block size/block gas limit) as $2 \cdot T \cdot \tau \cdot \lambda$, where $\tau$ is the constant delay and $\lambda$ is the inverse of the minimum percentage of the gas limit charged. This definition ensures that the transaction queue can always be fully saturated. This means that the max capacity of the C-Chain will actually double upon ACP-194 activation, since it is currently $2 \cdot T \cdot 5$ and it will become $2 \cdot T \cdot 5 \cdot 2$.
+The maximum gas capacity (`C`) is intentionally not configurable for L1s. [ACP-194 (Continuous Execution)](../194-continuous-execution/README.md#block-size) defines it as $2 \cdot T \cdot \tau \cdot \lambda = 20 \cdot T$, where $\tau$ is the constant delay and $\lambda$ is the inverse of the minimum percentage of the gas limit charged. This ensures that the transaction queue can always be fully saturated, and there is little benefit to a higher value. Chains can still adjust `C` by changing `T`.
 
-The original motivation to make this configurable was to allow for very high maximum gas usage by a single block, primarily to support large contract deployments. Given that Continuous Execution will be activated at the same time as ACP-224, the max capacity of the C-Chain will double upon activation, further reducing the need for configurability. Additionally Ethereum's Fusaka upgrade introduces a maximum transaction gas limit of $2^{24}$ (~16.7M), which makes this concern largely moot.
+### No Validator Voting on Fee Parameters
 
-Given these considerations, `C` was changed to not be parametrizable for L1s because:
+Unlike on the C-Chain, validators do not vote on the gas target or minimum gas price. Both are set by the `GasPriceManagerPrecompile` or, if it is not enabled, by the chain's [initial configuration](#initial-gas-price-configuration). Validators continue to vote on the minimum block delay, as specified in [ACP-226](../226-dynamic-minimum-block-times/README.md).
 
-1. Continuous Execution provides clear rationale for the max capacity value (ensuring the transaction queue can always be fully saturated).
-2. The future maximum transaction gas limit of 16.7M makes large contract deployments less of a concern.
-3. There are very limited benefits to allowing `C` to be higher than the value defined by Continuous Execution in the future.
-4. It's still a function of `T`, so it can be adjusted dynamically via the `ACP224FeeManagerPrecompile` if needed.
+### GasPriceManagerPrecompile
 
-### Dynamic Gas Target Via Validator Preference
+#### Address
 
-For L1s that want their gas target to be dynamically adjusted based on the preferences of their validator sets, the same mechanism introduced on the C-Chain in ACP-176 will be employed. Validators will be able to set their `gas-target` preference in their node's configuration, and block builders can then adjust the target excess in blocks that they propose based on their preference.
+The `GasPriceManagerPrecompile` replaces the `FeeManagerPrecompile` at `0x0200000000000000000000000000000000000003` when ACP-224 activates. Allowlist roles are stored under this address and cannot be enumerated, so moving the precompile would lose them.
 
-Validator target gas preferences are active in the following cases:
-
-1. **Precompile not activated**: When the `ACP224FeeManagerPrecompile` is not activated at all, validators can control `targetGas` by using the `gas-target` preference in their node's configuration. If a validator does not set a `gas-target` preference, the parent block's gas target is maintained.
-2. **`validatorTargetGas` enabled**: When the precompile is activated and `validatorTargetGas` is set to `true` (either via `initialFeeConfig` or by an admin calling `setFeeConfig` with `validatorTargetGas: true`), the precompile's stored `targetGas` is **not used for block building**. Validators adjust `targetExcess` from the parent block's current value within ACP-176's bounded update limits. If a validator does not set a `gas-target` preference, the parent block's gas target is maintained.
-
-When `validatorTargetGas` is `false` (the default), the precompile's stored `targetGas` value is authoritative and validator preferences for gas target are ignored.
-
-### ACP224FeeManagerPrecompile
+After activation, calls to functions that only exist in the `FeeManagerPrecompile` interface MUST revert. If the precompile is disabled, all calls to its address MUST revert.
 
 #### Solidity Interface
 
-The `ACP224FeeManagerPrecompile` provides an on-chain interface for managing fee parameters dynamically. The `FeeConfig` struct contains all configuration parameters, including both numeric values and mode flags (`staticPricing`, `validatorTargetGas`). All changes are made through a single `setFeeConfig` call, keeping the interface minimal and straightforward. This design ensures configurations are applied atomically and consistently.
+The `GasPriceManagerPrecompile` provides an on-chain interface for managing fee parameters dynamically. The `GasPriceConfig` struct contains all configuration parameters. All changes are made through a single `setGasPriceConfig` call, keeping the interface minimal and straightforward. This design ensures configurations are applied atomically and consistently.
 
-The precompile offers similar controls as the existing `FeeManagerPrecompile` implemented in Subnet-EVM [here](https://github.com/ava-labs/subnet-evm/tree/53f5305/precompile/contracts/feemanager). The solidity interface is as follows:
+The precompile offers similar controls as the prior `FeeManagerPrecompile`, implemented in Subnet-EVM [here](https://github.com/ava-labs/subnet-evm/tree/53f5305/precompile/contracts/feemanager). The solidity interface is as follows:
 
 ```solidity
 //SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 import "./IAllowList.sol";
 
-/// @title ACP-224 Fee Manager Interface
-/// @notice Interface for managing dynamic gas limit and fee parameters
+/// @title Gas Price Manager Interface
+/// @notice Interface for managing dynamic gas limit and gas price parameters
 /// @dev Inherits from IAllowList for access control
-interface IACP224FeeManager is IAllowList {
-    /// @notice Configuration parameters for the dynamic fee mechanism
-    /// @dev Fields are ordered so each mode flag precedes the parameter(s) it governs,
-    ///      reducing the risk of mis-ordering arguments.
-    struct FeeConfig {
-        bool    validatorTargetGas; // When true, validators control targetGas via node preferences
-        uint64 targetGas;           // Target gas consumption per second (T)
-        bool    staticPricing;      // When true, gas price is always minGasPrice
-        uint64 minGasPrice;         // Minimum gas price in wei (M)
-        uint64 timeToDouble;        // Seconds for gas price to double at max capacity
+interface IGasPriceManager is IAllowList {
+    /// @notice Configuration parameters for the dynamic gas price mechanism
+    struct GasPriceConfig {
+        uint64 targetGas;     // Target gas consumption per second (T)
+        bool   staticPricing; // When true, gas price is always minGasPrice
+        uint64 minGasPrice;   // Minimum gas price in wei (M)
     }
 
-    /// @notice Emitted when fee configuration is updated
+    /// @notice Emitted when the gas price configuration is updated
     /// @param sender Address that triggered the update
-    /// @param oldFeeConfig Previous configuration
-    /// @param newFeeConfig New configuration
-    event FeeConfigUpdated(address indexed sender, FeeConfig oldFeeConfig, FeeConfig newFeeConfig);
+    /// @param oldGasPriceConfig Previous configuration
+    /// @param newGasPriceConfig New configuration
+    event GasPriceConfigUpdated(
+        address indexed sender,
+        GasPriceConfig oldGasPriceConfig,
+        GasPriceConfig newGasPriceConfig
+    );
 
-    /// @notice Set the fee configuration
-    /// @param config New fee configuration parameters
-    function setFeeConfig(FeeConfig calldata config) external;
+    /// @notice Set the gas price configuration
+    /// @param config New gas price configuration parameters
+    function setGasPriceConfig(GasPriceConfig calldata config) external;
 
-    /// @notice Get the current fee configuration
-    /// @return config Current fee configuration
-    function getFeeConfig() external view returns (FeeConfig memory config);
+    /// @notice Get the current gas price configuration
+    /// @return config Current gas price configuration
+    function getGasPriceConfig() external view returns (GasPriceConfig memory config);
 
-    /// @notice Get the block number when fee config was last changed
+    /// @notice Get the block number when the gas price config was last changed
     /// @return blockNumber Block number of last configuration change
-    function getFeeConfigLastChangedAt() external view returns (uint256 blockNumber);
+    function getGasPriceConfigLastChangedAt() external view returns (uint256 blockNumber);
 }
 ```
 
-For chains with the precompile activated, `setFeeConfig` can be used to dynamically change all fee configuration parameters, including both numeric values and mode flags. Importantly, any updates made via calls to `setFeeConfig` in a transaction will take effect only as of _settlement_ of the transaction, not as of _acceptance_ or _execution_ (for transaction life cycles/status, refer to ACP-194 [here](../194-continuous-execution/README.md#description)). This ensures that all nodes apply the same worst-case bounds validation on transactions being accepted into the queue, since the worst-case bounds are affected by changes to the fee configuration.
+For chains with the precompile activated, `setGasPriceConfig` can be used to dynamically change all fee configuration parameters, including `staticPricing`. Importantly, any updates made via calls to `setGasPriceConfig` in a transaction will take effect only as of _settlement_ of the transaction, not as of _acceptance_ or _execution_ (for transaction life cycles/status, refer to ACP-194 [here](../194-continuous-execution/README.md#description)). This ensures that all nodes apply the same worst-case bounds validation on transactions being accepted into the queue, since the worst-case bounds are affected by changes to the fee configuration.
 
-#### FeeConfig Fields
+#### GasPriceConfig Fields
 
-The `FeeConfig` struct fields are shared by both `setFeeConfig` and `initialFeeConfig`:
+The `GasPriceConfig` struct fields are shared by both `setGasPriceConfig` and `initialGasPriceConfig`:
 
-- `validatorTargetGas` (bool): When `true`, validators control `targetGas` dynamically via their node preferences, using the same mechanism as the C-Chain (see [Dynamic Gas Target Via Validator Preference](#dynamic-gas-target-via-validator-preference)). The stored `targetGas` value is not used for block building; validators always adjust from the parent block's `targetExcess`. When `true`, `targetGas` **must** be `0`.
-- `targetGas` (uint64): Target gas consumption per second ($T$). When `validatorTargetGas` is `false`, must be at least 1,000,000 (the minimum target gas consumption $P$). When `validatorTargetGas` is `true`, must be `0` meaning validators determine the gas target from the parent block's state.
-- `staticPricing` (bool): When `true`, the gas price is always `minGasPrice`, bypassing the ACP-176 dynamic fee mechanism entirely. When `staticPricing` is `true`, `timeToDouble` **must** be `0`.
+- `targetGas` (uint64): Target gas consumption per second ($T$). Must be at least 1,000,000 ($P$) and at most 12,500,000 ($T_{max}$).
+- `staticPricing` (bool): When `true`, the gas price is always `minGasPrice`, bypassing the ACP-176 dynamic fee mechanism entirely.
 - `minGasPrice` (uint64): Minimum gas price in wei ($M$). Must be greater than `0`. When `staticPricing` is `true`, this is the fixed gas price.
-- `timeToDouble` (uint64): Seconds for the gas price to double when the chain is at maximum capacity. Determines $K$ as described in [ACP-176 Parameters in Subnet-EVM](#acp-176-parameters-in-subnet-evm). Must be greater than `0` when `staticPricing` is `false`. When `staticPricing` is `true`, must be `0`.
 
-**Toggling behavior:**
+#### Migration of Prior Fee Configurations
 
-- **Enabling** (setting `validatorTargetGas` to `true` via `setFeeConfig`): `targetGas` must be `0`. Validators begin adjusting `targetExcess` from the parent block's current value. Since ACP-176's bounded update mechanism limits changes to roughly $\frac{1}{1024}$ of the current value per block, the transition is always gradual. The parent block's `targetExcess` (which was set by the precompile) provides an unambiguous starting point.
-- **Disabling** (setting `validatorTargetGas` to `false` via `setFeeConfig`): The `targetGas` value provided in the same `setFeeConfig` call (must be >= 1,000,000) is immediately authoritative for block building upon settlement. The caller should check the current effective gas target (from block headers or RPC) and provide an appropriate `targetGas` value, since validators may have drifted the effective gas target far from the previously stored value and using a stale value could cause a dangerous sudden jump in gas capacity.
+If the `FeeManagerPrecompile` is enabled when ACP-224 activates, its stored `FeeConfig` is converted to a `GasPriceConfig`. The `feeConfig` in the genesis chain configuration is converted in the same way, and applies while the precompile is not enabled.
 
-#### Initial Fee Configuration
+| `GasPriceConfig` | Value |
+| :--- | :--- |
+| `targetGas` | `gasLimit / 20`, rounded down and clamped to between 1,000,000 and 12,500,000 |
+| `staticPricing` | `true` if `gasLimit * ceil(10 / targetBlockRate)` does not exceed the prior `targetGas` |
+| `minGasPrice` | `minBaseFee`, clamped to between 1 and $2^{64} - 1$ |
 
-All fee configuration for ACP-224 is done through the `ACP224FeeManagerPrecompile`. There is no separate genesis chain configuration for the new fee parameters. If the precompile is not activated at all, or no `initialFeeConfig` is provided, default values aligned with the C-Chain are used.
+ACP-194 sets the block gas limit to $20 \cdot T$, so deriving `targetGas` from `gasLimit` preserves the block gas limit of any chain between 20,000,000 and 250,000,000. Chains outside this range move to the nearest bound. This does not preserve throughput: a chain can sustain at most $2 \cdot T$ gas/second, which is `gasLimit / 10` within this range. Chains that need more must raise `targetGas` after activation.
 
-The precompile can be activated with an `initialFeeConfig` to set the initial fee parameters at the activation timestamp. This follows the established Subnet-EVM pattern for [initial precompile configurations](https://build.avax.network/docs/avalanche-l1s/evm-configuration/customize-avalanche-l1#initial-precompile-configurations). If no admin, manager, or enabled addresses are provided, the precompile becomes **read-only**: `getFeeConfig` and `getFeeConfigLastChangedAt` remain callable, but `setFeeConfig` reverts. In this case the precompile has to be disabled and re-enabled with the desired admin, manager, or enabled addresses to change the configuration.
+Some chains set a `targetGas` that they cannot exceed in order to keep the base fee at `minBaseFee`. The prior `targetGas` applies to a 10s window, which contains at most `ceil(10 / targetBlockRate)` blocks at the target block rate. Enabling `staticPricing` for these chains preserves this behavior.
 
-When `initialFeeConfig` is present, all three uint fields (`targetGas`, `minGasPrice`, `timeToDouble`) are **required**. This prevents silent misconfiguration from typos (e.g., a misspelled `"minGasprice"` would otherwise silently fall back to a default, potentially making the chain near-free to spam). Boolean mode flags (`staticPricing`, `validatorTargetGas`) default to `false` when omitted.
+#### Initial Gas Price Configuration
+
+New fee configurations are only set through the `GasPriceManagerPrecompile`. If the precompile is not enabled, or is enabled without an `initialGasPriceConfig`, the converted genesis `feeConfig` is used. Chains that have ACP-224 active at genesis use default values aligned with the C-Chain instead.
+
+Chains without the `FeeManagerPrecompile` can enable the `GasPriceManagerPrecompile` once ACP-224 activates, but not before. It can be enabled with an `initialGasPriceConfig` to set the initial fee parameters at the activation timestamp. This follows the established pattern for [initial precompile configurations](https://build.avax.network/docs/avalanche-l1s/evm-configuration/customize-avalanche-l1#initial-precompile-configurations). If no admin, manager, or enabled addresses are provided, the precompile becomes **read-only**: `getGasPriceConfig` and `getGasPriceConfigLastChangedAt` remain callable, but `setGasPriceConfig` reverts. In this case the precompile has to be disabled and re-enabled with the desired admin, manager, or enabled addresses to change the configuration.
+
+When `initialGasPriceConfig` is present, `targetGas` and `minGasPrice` are **required**. This prevents silent misconfiguration from typos (e.g., a misspelled `"minGasprice"` would otherwise silently fall back to a default, potentially making the chain near-free to spam). `staticPricing` defaults to `false` when omitted.
 
 The precompile configuration will look like the following:
 
 ```json
 {
-  "acp224FeeManagerConfig": {
+  "gasPriceManagerConfig": {
     "blockTimestamp": <activation_timestamp>,
     "adminAddresses": ["0x..."],
     "managerAddresses": ["0x..."],
     "enabledAddresses": ["0x..."],
-    "initialFeeConfig": {
-      "validatorTargetGas": true,
-      "targetGas": 0,
-      "staticPricing": false,
-      "minGasPrice": 25000000000,
-      "timeToDouble": 60
-    }
-  }
-}
-```
-
-#### Example Configurations
-
-**Custom fees, fully locked (read-only precompile, dynamic pricing):**
-
-```json
-{
-  "acp224FeeManagerConfig": {
-    "blockTimestamp": <activation_timestamp>,
-    "initialFeeConfig": {
+    "initialGasPriceConfig": {
       "targetGas": 5000000,
-      "minGasPrice": 25000000000,
-      "timeToDouble": 60
+      "staticPricing": false,
+      "minGasPrice": 25000000000
     }
   }
 }
 ```
 
-No admin addresses means the precompile is read-only. All boolean flags default to `false`: dynamic pricing is active, and the precompile controls `targetGas`.
-
-**Validators control target gas, fee parameters locked:**
+For example, the following read-only configuration fixes the gas price at 25 gwei. `targetGas` still determines the block gas capacity:
 
 ```json
 {
-  "acp224FeeManagerConfig": {
+  "gasPriceManagerConfig": {
     "blockTimestamp": <activation_timestamp>,
-    "initialFeeConfig": {
-      "validatorTargetGas": true,
-      "targetGas": 0,
-      "minGasPrice": 25000000000,
-      "timeToDouble": 60
-    }
-  }
-}
-```
-
-Read-only precompile. Validators adjust gas target dynamically via their node preferences. `targetGas` is `0` because `validatorTargetGas` is `true`. `minGasPrice` and `timeToDouble` are locked.
-
-**Static pricing, fully locked:**
-
-```json
-{
-  "acp224FeeManagerConfig": {
-    "blockTimestamp": <activation_timestamp>,
-    "initialFeeConfig": {
-      "targetGas": 15000000,
+    "initialGasPriceConfig": {
+      "targetGas": 10000000,
       "staticPricing": true,
-      "minGasPrice": 25000000000,
-      "timeToDouble": 0
+      "minGasPrice": 25000000000
     }
   }
 }
 ```
-
-Gas price is always 25 gwei regardless of demand. `timeToDouble` is `0` because `staticPricing` is `true`. `targetGas` still governs block gas capacity (15,000,000 gas/second).
-
-**Static pricing with validator-controlled target gas:**
-
-```json
-{
-  "acp224FeeManagerConfig": {
-    "blockTimestamp": <activation_timestamp>,
-    "initialFeeConfig": {
-      "validatorTargetGas": true,
-      "targetGas": 0,
-      "staticPricing": true,
-      "minGasPrice": 1000000000,
-      "timeToDouble": 0
-    }
-  }
-}
-```
-
-Flat 1 gwei gas price. Validators adjust throughput dynamically. `targetGas` and `timeToDouble` are both `0` because `validatorTargetGas` and `staticPricing` are `true`, respectively. Read-only precompile.
-
-**Admin controls pricing, validators control target gas:**
-
-```json
-{
-  "acp224FeeManagerConfig": {
-    "blockTimestamp": <activation_timestamp>,
-    "adminAddresses": ["0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC"],
-    "initialFeeConfig": {
-      "validatorTargetGas": true,
-      "targetGas": 0,
-      "minGasPrice": 25000000000,
-      "timeToDouble": 60
-    }
-  }
-}
-```
-
-Admin controls all fee parameters via `setFeeConfig`. Validators control target gas (`targetGas` is `0` because `validatorTargetGas` is `true`). Admin can set `validatorTargetGas` to `false` via `setFeeConfig` to take back control of `targetGas` (must then provide a `targetGas` >= 1,000,000).
 
 #### Internal State
 
-In addition to storing the latest fee configuration to be returned by `getFeeConfig`, the precompile will also maintain state storing the latest values of $q$ (the target excess) and $KMult$. These values can be derived from the `targetGas` and `timeToDouble` values given to the precompile, respectively. The value of $q$ can be deterministically calculated using the same method as Coreth currently employs to calculate a node's desired target excess [here](https://github.com/ava-labs/coreth/blob/b4c8300490afb7f234df704fdcc446f227e4ec2f/plugin/evm/upgrade/acp176/acp176.go#L170). Similarly, $KMult$ is approximated directly from `timeToDouble` according to:
-
-$$KMult = \frac{TimeToDouble}{ln(2)}$$
-where $ln(2) \approx 0.69$
-
-The resulting ACP-176 gas price update constant is then $K = KMult \cdot T$. Note that `timeToDouble` is the user-facing configuration parameter, while $KMult$ is the internally derived multiplier. When $T$ changes (via `setFeeConfig` or validator preferences), $K$ adjusts proportionally since $KMult$ remains fixed.
-
-Similar to the [desired target excess calculation in Coreth](https://github.com/ava-labs/coreth/blob/0255516f25964cf4a15668946f28b12935a50e0c/plugin/evm/upgrade/acp176/acp176.go#L170), which takes a node's desired gas target and calculates its desired target excess value, the `ACP224FeeManagerPrecompile` will use binary search to determine the resulting dynamic target excess value given the `targetGas` value passed to `setFeeConfig`. All blocks accepted after the settlement of such a call must have the correct target excess value as derived from the binary search result.
-
-#### Configuration Precedence
-
-Configuration precedence is as follows:
-
-```mermaid
-flowchart TD
-    A[ACP-224 activated] --> B{Is ACP224FeeManager precompile active?}
-
-    B -- Yes --> C{Is validatorTargetGas enabled?}
-    C -- Yes --> VP[Delegate targetGas to validator preferences]
-    C -- No --> PC[Use targetExcess from precompile storage]
-
-    B -- No --> VP2[Use default targetGas with validator preferences]
-
-    VP --> F{Is gas-target set in node config?}
-    F -- Yes --> G[Calculate targetExcess from preference and allowed bounds]
-    F -- No --> I[Use parent block ACP176 gas target]
-
-    VP2 --> F
-
-    subgraph pricing [Gas Price Determination]
-        K{Is staticPricing enabled?}
-        K -- Yes --> L[Gas price = minGasPrice]
-        K -- No --> M["Gas price = minGasPrice * e^(excess/K)"]
-    end
-
-    PC --> pricing
-    G --> pricing
-    I --> pricing
-```
+In addition to storing the latest configuration to be returned by `getGasPriceConfig`, the precompile will also maintain state storing the latest value of $q$ (the target excess). It is derived from `targetGas` using binary search, as the C-Chain does to calculate a node's [desired target excess](https://github.com/ava-labs/avalanchego/blob/6ff34e93b6/vms/evm/imp/dynamic/target.go#L46-L53). All blocks accepted after the settlement of a `setGasPriceConfig` call must have the resulting target excess value.
 
 #### Adjustment to ACP-176 calculations for price discovery
 
@@ -349,7 +230,7 @@ ACP-176 defines the gas price for a block as:
 
 $$p = M \cdot e^{\frac{x}{K}}$$
 
-Now, whenever $M$ (`minGasPrice`) or $K$ (derived from `timeToDouble`) are changed via the `ACP224FeeManagerPrecompile`, $x$ must also be updated.
+Now, whenever $M$ (`minGasPrice`) or $K$ (derived from `targetGas`) are changed via the `GasPriceManagerPrecompile`, $x$ must also be updated.
 
 Specifically, when $M$ is updated from $M_0$ to $M_1$, $x$ must also be updated from $x_0$ (the current excess) to $x_1$. $x_1$ theoretically could be calculated directly as:
 
@@ -365,31 +246,19 @@ This makes it such that the current gas price stays the same when $K$ is changed
 
 ## Backwards Compatibility
 
-ACP-224 will require a network update in order to activate the new fee mechanism. The `ACP224FeeManagerPrecompile` requires a separate activation and can be activated before or after the ACP-224 fee mechanism. If activated before, the precompile operates in a pending state where configuration can be set but does not take effect until ACP-224 activates (see [Early Activation of `ACP224FeeManagerPrecompile`](#early-activation-of-acp224feemanagerprecompile)).
+ACP-224 will require a network update in order to activate the new fee mechanism. Activation deactivates the prior fee mechanism, so there is no ambiguity or overlap between legacy and new pricing logic.
 
-Activation of the ACP-224 mechanism will deactivate the prior fee mechanism and the prior `FeeManagerPrecompile`. This ensures that there is no ambiguity or overlap between legacy and new pricing logic. The `ACP224FeeManagerPrecompile` with `initialFeeConfig` replaces the prior genesis chain configuration for fee parameters. For existing networks, a network upgrade that activates the `ACP224FeeManagerPrecompile` with `initialFeeConfig` should be used to configure the new fee parameters.
+Chains with the `FeeManagerPrecompile` enabled do not need to schedule a precompile upgrade. Admins can call `setFeeConfig` before activation to control the [converted values](#migration-of-prior-fee-configurations), or `setGasPriceConfig` afterwards. Contracts and tools that call the `FeeManagerPrecompile` must switch to the new interface.
 
-ACP-224 will be activated at the same time as ACP-194 (Continuous Execution) in the same network upgrade (Helicon). This coordinated activation is required because ACP-194 depends on the gas target and capacity mechanism defined by ACP-176, which this ACP implements for Subnet-EVM. Networks that do not activate ACP-224 will not be able to use ACP-194.
-
-### Early Activation of `ACP224FeeManagerPrecompile`
-
-For continuity purposes, the `ACP224FeeManagerPrecompile` can be activated before the Helicon network upgrade (which activates ACP-224 and ACP-194). This allows L1 admins to prepare their fee configuration ahead of time.
-
-When the precompile is activated before Helicon:
-
-1. **Configuration calls are accepted**: The precompile's `setFeeConfig` can be called to set desired fee parameters and modes. The values are stored in the precompile's state. If `initialFeeConfig` is provided at activation, its values are also stored.
-2. **Values are pending**: The stored fee configuration does not affect the current fee mechanism. The existing `FeeManagerPrecompile` and legacy fee mechanism remain active and in control.
-3. **Activation applies stored values**: When Helicon activates, the stored fee configuration immediately takes effect. The legacy fee mechanism and `FeeManagerPrecompile` are deactivated at this point.
-
-This approach ensures a smooth migration path where admins can test and verify their configuration before it becomes active, avoiding any race conditions at the moment of activation.
+ACP-224 will be activated at the same time as ACP-194 (Continuous Execution) in the same network upgrade (Igloo). This coordinated activation is required because ACP-194 depends on the gas target and capacity mechanism defined by ACP-176, which this ACP introduces to EVM L1s. Networks that do not activate ACP-224 will not be able to use ACP-194.
 
 ## Reference Implementation
 
-A reference implementation is not yet available and must be provided for this ACP to be considered implementable.
+A reference implementation is in progress in AvalancheGo, including the [precompile](https://github.com/ava-labs/avalanchego/tree/6ff34e93b6/graft/subnet-evm/precompile/contracts/gaspricemanager).
 
 ## Security Considerations
 
-Generally, this has the same security considerations as ACP-176. However, due to the dynamic nature of parameters exposed in the `ACP224FeeManagerPrecompile` there is an additional risk of misconfiguration.  Misconfiguration of parameters could leave the network vulnerable to a DoS attack or result in higher transaction fees than necessary.
+Generally, this has the same security considerations as ACP-176. However, due to the dynamic nature of parameters exposed in the `GasPriceManagerPrecompile` there is an additional risk of misconfiguration.  Misconfiguration of parameters could leave the network vulnerable to a DoS attack or result in higher transaction fees than necessary.
 
 ## Acknowledgements
 
