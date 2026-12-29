@@ -139,6 +139,7 @@ _You can view the status of each ACP on the [ACP Tracker](https://github.com/org
 |[267](ACPs/267-uptime-requirement-increase/README.md)|Increase Validator Uptime Requirement from 80% to 90%|Martin Eckardt ([@martineckardt](https://github.com/martineckardt))|Best Practices|
 |[273](ACPs/273-reduce-minimum-staking-duration/README.md)| Reduce Minimum Validator Staking Duration|Eric Lu ([ericlu-avax](https://github.com/ericlu-avax)), Martin Eckardt ([@martineckardt](https://github.com/martineckardt)), Meaghan FitzGerald ([@meaghanfitzgerald](https://github.com/meaghanfitzgerald)), Stephen Buttolph ([@StephenButtolph](https://github.com/StephenButtolph))|Standards|
 |[283](ACPs/283-dynamic-minimum-gas-price/README.md)|Dynamic Minimum Gas Price|Stephen Buttolph ([@StephenButtolph](https://github.com/StephenButtolph)), Martin Eckardt ([@martineckardt](https://github.com/martineckardt))|Standards|
+|[318](ACPs/318-transaction-block-list-precompile/README.md)|Transaction Block List Precompile for EVM L1s|Owen Wahlgren ([@owenwahlgren](https://github.com/owenwahlgren))|Standards|
 
 ## Contributing
 
